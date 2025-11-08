@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Online Compiler</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Courier New', monospace; background: #1e1e1e; color: #fff; }
+        .container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+        .header { text-align: center; margin-bottom: 30px; }
+        .editor-section { display: flex; gap: 20px; margin-bottom: 20px; }
+        .code-editor, .output { flex: 1; }
+        textarea { width: 100%; height: 300px; background: #2d2d2d; color: #fff; border: 1px solid #555; padding: 15px; font-family: inherit; resize: vertical; }
+        .output { background: #000; border: 1px solid #555; padding: 15px; height: 300px; overflow-y: auto; }
+        .controls { display: flex; gap: 10px; margin-bottom: 20px; }
+        button { background: #007acc; color: white; border: none; padding: 10px 20px; cursor: pointer; border-radius: 4px; }
+        button:hover { background: #005a9e; }
+        .files-list { background: #2d2d2d; border: 1px solid #555; padding: 15px; margin-top: 20px; }
+        .file-item { padding: 5px; margin: 5px 0; background: #3d3d3d; cursor: pointer; border-radius: 3px; }
+        .file-item:hover { background: #4d4d4d; }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>Online Compiler</h1>
+            <p>Write, compile, and save your code locally</p>
+        </div>
+        
+        <div class="controls">
+            <input type="text" id="filename" placeholder="Enter filename" style="padding: 10px; background: #2d2d2d; color: #fff; border: 1px solid #555;">
+            <button onclick="compileCode()">Compile & Save</button>
+            <button onclick="runCode()">Run</button>
+            <button onclick="clearEditor()">Clear</button>
+        </div>
+        
+        <div class="editor-section">
+            <div class="code-editor">
+                <h3>Code Editor</h3>
+                <textarea id="codeInput" placeholder="// Write your code here
+function hello() {
+    return 'Hello World!';
+}
+
+console.log(hello());"></textarea>
+            </div>
+            
+            <div class="output">
+                <h3>Output</h3>
+                <div id="outputArea"></div>
+            </div>
+        </div>
+        
+        <div class="files-list">
+            <h3>Saved Files</h3>
+            <div id="filesList"></div>
+        </div>
+    </div>
+
+    <script>
+        class OnlineCompiler {
+            constructor() {
+                this.loadSavedFiles();
+            }
+            
+            compile(code, filename) {
+                const timestamp = new Date().toISOString();
+                const compiled = {
+                    source: code,
+                    tokens: this.tokenize(code),
+                    ast: this.parseToAST(code),
+                    compiled_at: timestamp,
+                    filename: filename || 'untitled'
+                };
+                
+                const key = `compiled_${filename || Date.now()}`;
+                localStorage.setItem(key, JSON.stringify(compiled));
+                
+                return compiled;
+            }
+            
+            tokenize(code) {
+                return code.match(/\w+|[^\w\s]/g) || [];
+            }
+            
+            parseToAST(code) {
+                const lines = code.split('\n').filter(line => line.trim());
+                return lines.map((line, index) => ({
+                    line: index + 1,
+                    content: line.trim(),
+                    type: this.getLineType(line)
+                }));
+            }
+            
+            getLineType(line) {
+                if (line.includes('function')) return 'function_declaration';
+                if (line.includes('console.log')) return 'console_output';
+                if (line.includes('return')) return 'return_statement';
+                return 'statement';
+            }
+            
+            run(code) {
+                try {
+                    const output = [];
+                    const console = {
+                        log: (...args) => output.push(args.join(' '))
+                    };
+                    
+                    const func = new Function('console', code);
+                    func(console);
+                    
+                    return output.join('\n') || 'Code executed successfully (no output)';
+                } catch (error) {
+                    return `Error: ${error.message}`;
+                }
+            }
+            
+            loadSavedFiles() {
+                const filesList = document.getElementById('filesList');
+                filesList.innerHTML = '';
+                
+                for (let i = 0; i < localStorage.length; i++) {
+                    const key = localStorage.key(i);
+                    if (key.startsWith('compiled_')) {
+                        const data = JSON.parse(localStorage.getItem(key));
+                        const fileItem = document.createElement('div');
+                        fileItem.className = 'file-item';
+                        fileItem.innerHTML = `
+                            <strong>${data.filename}</strong> 
+                            <small>(${new Date(data.compiled_at).toLocaleString()})</small>
+                            <button onclick="loadFile('${key}')" style="float: right; padding: 2px 8px; font-size: 12px;">Load</button>
+                            <button onclick="deleteFile('${key}')" style="float: right; padding: 2px 8px; font-size: 12px; margin-right: 5px; background: #dc3545;">Delete</button>
+                        `;
+                        filesList.appendChild(fileItem);
+                    }
+                }
+            }
+        }
+        
+        const compiler = new OnlineCompiler();
+        
+        function compileCode() {
+            const code = document.getElementById('codeInput').value;
+            const filename = document.getElementById('filename').value || 'untitled';
+            
+            if (!code.trim()) {
+                alert('Please enter some code to compile');
+                return;
+            }
+            
+            const compiled = compiler.compile(code, filename);
+            const output = document.getElementById('outputArea');
+            
+            output.innerHTML = `
+                <div style="color: #4CAF50;">✓ Compilation successful!</div>
+                <div>File: ${compiled.filename}</div>
+                <div>Tokens: ${compiled.tokens.length}</div>
+                <div>Lines: ${compiled.ast.length}</div>
+                <div>Saved at: ${new Date(compiled.compiled_at).toLocaleString()}</div>
+            `;
+            
+            compiler.loadSavedFiles();
+        }
+        
+        function runCode() {
+            const code = document.getElementById('codeInput').value;
+            const result = compiler.run(code);
+            document.getElementById('outputArea').innerHTML = `<pre>${result}</pre>`;
+        }
+        
+        function clearEditor() {
+            document.getElementById('codeInput').value = '';
+            document.getElementById('filename').value = '';
+            document.getElementById('outputArea').innerHTML = '';
+        }
+        
+        function loadFile(key) {
+            const data = JSON.parse(localStorage.getItem(key));
+            document.getElementById('codeInput').value = data.source;
+            document.getElementById('filename').value = data.filename;
+        }
+        
+        function deleteFile(key) {
+            if (confirm('Are you sure you want to delete this file?')) {
+                localStorage.removeItem(key);
+                compiler.loadSavedFiles();
+            }
+        }
+    </script>
+</body>
+</html>
